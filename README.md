@@ -42,7 +42,8 @@ Variáveis de ambiente (opcionais, só para os convites por email):
 
 | Variável | Descrição |
 |---|---|
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | **Via recomendada.** Envia por SMTP normal (Gmail, Brevo, Zoho, o servidor da empresa) e entrega a **qualquer** destinatário, sem precisar de domínio próprio. Porta 465 = TLS directo; 587 = STARTTLS |
+| `BREVO_API_KEY` | **Via recomendada.** Chave da [Brevo](https://app.brevo.com/settings/keys/api); com o remetente verificado entrega a qualquer destinatário, sem DNS nem domínio próprio |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Alternativa. Envia por SMTP normal (Gmail, Brevo, Zoho, o servidor da empresa) e entrega a **qualquer** destinatário, sem precisar de domínio próprio. Porta 465 = TLS directo; 587 = STARTTLS |
 | `RESEND_API_KEY` | Alternativa. Sem domínio verificado, a Resend só entrega no email do titular da conta |
 | `MAIL_FROM` | Remetente (ex.: `Titaskib <tarefas@exemplo.ao>`) |
 | `APP_URL` | Opcional — fixa o endereço usado no link do convite |
