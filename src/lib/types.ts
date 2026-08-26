@@ -1,4 +1,16 @@
-export type Role = 'admin' | 'colaborador';
+export type Role = 'admin' | 'cd' | 'tester' | 'colaborador';
+
+/** Perfis: tester e CD avaliam; só o admin administra e exporta. */
+export const ROLES: Record<Role, string> = {
+  admin: 'Administrador',
+  cd: 'Chefe de Departamento',
+  tester: 'Tester',
+  colaborador: 'Colaborador',
+};
+
+export const canEvaluate = (role?: Role): boolean => role === 'admin' || role === 'cd' || role === 'tester';
+export const canSeeAll = (role?: Role): boolean => canEvaluate(role);
+export const canExport = (role?: Role): boolean => role === 'admin';
 export type Status = 'pendente' | 'em_progresso' | 'concluido';
 
 export const STATUSES: Record<Status, string> = {
@@ -40,7 +52,7 @@ export interface HistoryEntry {
   id: number;
   taskId: number;
   userId: number | null;
-  action: 'criada' | 'estado' | 'editada' | 'evidencia';
+  action: 'criada' | 'estado' | 'editada' | 'evidencia' | 'avaliada';
   fromStatus?: Status | null;
   toStatus?: Status | null;
   note: string;

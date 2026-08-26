@@ -9,6 +9,7 @@ import { ProfileView } from '@/components/ProfileView';
 import { TasksView } from '@/components/TasksView';
 import { UsersView } from '@/components/UsersView';
 import { useStore } from '@/lib/store';
+import { ROLES, canSeeAll } from '@/lib/types';
 
 export default function Home() {
   const { ready, current } = useStore();
@@ -35,7 +36,9 @@ export default function Home() {
   if (current.mustChange) return <FirstPassword />;
 
   const titulos: Record<Route, string> = {
-    tarefas: current.role === 'admin' ? 'Todas as Tarefas' : 'Minhas Tarefas',
+    tarefas: current.role === 'admin'
+      ? 'Todas as Tarefas'
+      : canSeeAll(current.role) ? 'Tarefas da Equipa' : 'Minhas Tarefas',
     utilizadores: 'Utilizadores',
     metricas: 'Métricas',
     perfil: 'Perfil',
@@ -43,7 +46,7 @@ export default function Home() {
 
   return (
     <AppShell route={route} setRoute={setRoute} title={titulos[route]}
-      subtitle={route === 'perfil' ? `${current.username} · ${current.role}` : undefined}>
+      subtitle={route === 'perfil' ? `${current.username} · ${ROLES[current.role]}` : undefined}>
       {route === 'tarefas' && <TasksView />}
       {route === 'utilizadores' && current.role === 'admin' && <UsersView />}
       {route === 'metricas' && current.role === 'admin' && <MetricsView />}

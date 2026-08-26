@@ -48,8 +48,16 @@ Variáveis de ambiente (opcionais, só para os convites por email):
 
 ## Funcionalidades
 
-- **Autenticação local** com PBKDF2-SHA256 (Web Crypto), perfis admin/colaborador
-  e troca obrigatória de palavra-passe no primeiro acesso.
+- **Autenticação local** com PBKDF2-SHA256 (Web Crypto) e troca obrigatória de
+  palavra-passe no primeiro acesso.
+- **Quatro perfis de acesso**:
+
+  | Perfil | Vê | Edita | Avalia | Exporta | Administra |
+  |---|---|---|---|---|---|
+  | Administrador | tudo | tudo | ✅ | ✅ | utilizadores, métricas, importação |
+  | Chefe de Departamento | equipa | só as suas | ✅ | ❌ | — |
+  | Tester | equipa | só as suas | ✅ | ❌ | — |
+  | Colaborador | só as suas | só as suas | ❌ | ❌ | — |
 - **Uma vista, duas visões**: Quadro Kanban e Tabela, com filtros (pesquisa, mês,
   colaborador, estado, avaliação, intervalos de prazo e de registo, só atrasadas)
   e paginação com linhas por página.
@@ -59,7 +67,8 @@ Variáveis de ambiente (opcionais, só para os convites por email):
 - **Evidências** em link, texto ou ficheiro (imagens, PDF, documentos até 20 MB),
   guardadas como Blob no IndexedDB, com miniatura e remoção.
 - **Histórico** de alterações de estado e edições por tarefa.
-- **Avaliação (nota 0–20)** atribuída pelo administrador, com filtro e métricas.
+- **Avaliação (nota 0–20 + parecer)** por administrador, chefe de departamento ou tester,
+  registada no histórico com o nome e o perfil de quem avaliou.
 - **Relatórios XLSX e CSV** gerados no browser (escritor OOXML+ZIP próprio, sem dependências).
 - **Importação CSV** e **cópia de segurança JSON** completa (inclui os ficheiros).
 - **Convites por email** via Resend, com link que abre a app já no ecrã de aceitação.

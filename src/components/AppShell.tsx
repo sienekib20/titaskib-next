@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './Icons';
 import { useStore } from '@/lib/store';
 import { initials } from '@/lib/format';
+import { ROLES, canSeeAll } from '@/lib/types';
 
 export type Route = 'tarefas' | 'utilizadores' | 'metricas' | 'perfil';
 
@@ -27,10 +28,15 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
         { key: 'metricas', label: 'Métricas', icon: 'chart' },
         { key: 'perfil', label: 'Perfil', icon: 'account' },
       ]
-    : [
-        { key: 'tarefas', label: 'Minhas Tarefas', icon: 'tasks', count: tasks.filter((t) => t.userId === current.id).length },
-        { key: 'perfil', label: 'Perfil', icon: 'account' },
-      ];
+    : canSeeAll(current.role)
+      ? [
+          { key: 'tarefas', label: 'Tarefas da Equipa', icon: 'tasks', count: tasks.length },
+          { key: 'perfil', label: 'Perfil', icon: 'account' },
+        ]
+      : [
+          { key: 'tarefas', label: 'Minhas Tarefas', icon: 'tasks', count: tasks.filter((t) => t.userId === current.id).length },
+          { key: 'perfil', label: 'Perfil', icon: 'account' },
+        ];
 
   return (
     <>
@@ -63,7 +69,7 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
                 <div className="absolute right-0 z-10 mt-2 w-56 rounded-box bg-white py-2 text-nc-text shadow-2xl">
                   <div className="border-b border-nc-border px-4 pb-2">
                     <p className="truncate text-sm font-semibold">{current.name}</p>
-                    <p className="truncate text-xs text-nc-muted">{current.email || current.username}</p>
+                    <p className="truncate text-xs text-nc-muted">{ROLES[current.role]}</p>
                   </div>
                   <button onClick={() => { setRoute('perfil'); setMenuOpen(false); }}
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-nc-bg">

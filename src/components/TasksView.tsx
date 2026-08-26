@@ -10,7 +10,7 @@ import { useStore } from '@/lib/store';
 import { isLate, monthLabel, monthOptions, today } from '@/lib/format';
 import { buildXlsx, downloadBlob } from '@/lib/xlsx';
 import { toCsv } from '@/lib/csv';
-import { EMPTY_FILTERS, STATUSES, type Filters, type Status, type Task } from '@/lib/types';
+import { EMPTY_FILTERS, STATUSES, canExport, canSeeAll, type Filters, type Status, type Task } from '@/lib/types';
 
 const PER_PAGE_OPTS = [15, 25, 50, 100];
 
@@ -26,6 +26,8 @@ export function TasksView() {
   const [importar, setImportar] = useState(false);
 
   const admin = current?.role === 'admin';
+  const verTudo = canSeeAll(current?.role);      // admin, chefe de departamento e tester
+  const podeExportar = canExport(current?.role); // relatórios: só o administrador
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setFilters((f) => ({ ...f, [key]: value }));
     setPage(1);
@@ -34,8 +36,8 @@ export function TasksView() {
   const filtradas = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
     return tasks
-      .filter((t) => (admin ? true : t.userId === current?.id))
-      .filter((t) => (admin && filters.userId ? t.userId === filters.userId : true))
+      .filter((t) => (verTudo ? true : t.userId === current?.id))
+      .filter((t) => (verTudo && filters.userId ? t.userId === filters.userId : true))
       .filter((t) => (filters.status ? t.status === filters.status : true))
       .filter((t) => (q ? `${t.title} ${t.project}`.toLowerCase().includes(q) : true))
       .filter((t) => (filters.month ? (t.dueDate ?? t.createdAt).slice(0, 7) === filters.month : true))
@@ -46,7 +48,7 @@ export function TasksView() {
       .filter((t) => (filters.late ? isLate(t) : true))
       .filter((t) => (filters.avaliacao === 'com' ? t.nota !== null : filters.avaliacao === 'sem' ? t.nota === null : true))
       .sort((a, b) => b.id - a.id);
-  }, [tasks, filters, admin, current]);
+  }, [tasks, filters, verTudo, current]);
 
   const total = filtradas.length;
   const pages = Math.max(1, Math.ceil(total / perPage));
@@ -100,7 +102,7 @@ export function TasksView() {
               className="nc-input w-full py-2 pl-10 pr-3 text-sm" />
           </div>
 
-          {admin && (
+          {verTudo && (
             <select value={filters.userId} onChange={(e) => set('userId', Number(e.target.value))} className="nc-input px-3 py-2 text-sm">
               <option value={0}>Todos os colaboradores</option>
               {users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -155,14 +157,18 @@ export function TasksView() {
               <Icon name="upload" className="h-[18px] w-[18px] text-nc-muted" /> Importar
             </button>
           )}
-          <button onClick={() => exportar('xlsx')}
-            className="flex items-center gap-1.5 rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium transition hover:bg-nc-border">
-            <Icon name="download" className="h-[18px] w-[18px] text-nc-muted" /> Exportar XLSX
-          </button>
-          <button onClick={() => exportar('csv')}
-            className="flex items-center gap-1.5 rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium transition hover:bg-nc-border">
-            CSV
-          </button>
+          {podeExportar && (
+            <>
+              <button onClick={() => exportar('xlsx')}
+                className="flex items-center gap-1.5 rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium transition hover:bg-nc-border">
+                <Icon name="download" className="h-[18px] w-[18px] text-nc-muted" /> Exportar XLSX
+              </button>
+              <button onClick={() => exportar('csv')}
+                className="flex items-center gap-1.5 rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium transition hover:bg-nc-border">
+                CSV
+              </button>
+            </>
+          )}
           <button onClick={() => { setNovaStatus('pendente'); setNovaAberta(true); }}
             className="flex items-center gap-1.5 rounded-pill bg-nc-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-nc-dark">
             <Icon name="plus" className="h-[18px] w-[18px]" /> Nova tarefa
@@ -203,7 +209,7 @@ export function TasksView() {
                   <th className="px-4 py-3 text-left font-medium">ID</th>
                   <th className="px-4 py-3 text-left font-medium">Assunto</th>
                   <th className="px-4 py-3 text-left font-medium">Projecto</th>
-                  {admin && <th className="px-4 py-3 text-left font-medium">Colaborador</th>}
+                  {verTudo && <th className="px-4 py-3 text-left font-medium">Colaborador</th>}
                   <th className="px-4 py-3 text-left font-medium">Estado</th>
                   <th className="px-4 py-3 text-left font-medium">Início</th>
                   <th className="px-4 py-3 text-left font-medium">Prazo</th>
@@ -225,7 +231,7 @@ export function TasksView() {
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-nc-muted">{t.project || '—'}</td>
-                      {admin && <td className="px-4 py-3.5 text-nc-muted">{nomeDe(t.userId)}</td>}
+                      {verTudo && <td className="px-4 py-3.5 text-nc-muted">{nomeDe(t.userId)}</td>}
                       <td className="px-4 py-3.5"><StatusPill status={t.status} late={late} /></td>
                       <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-nc-muted">{t.startDate || '—'}</td>
                       <td className={`whitespace-nowrap px-4 py-3.5 font-mono text-xs ${late ? 'text-rose-600' : 'text-nc-muted'}`}>{t.dueDate || '—'}</td>
@@ -234,7 +240,7 @@ export function TasksView() {
                   );
                 })}
                 {!visiveis.length && (
-                  <tr><td colSpan={admin ? 8 : 7} className="px-4 py-14 text-center text-nc-muted">
+                  <tr><td colSpan={verTudo ? 8 : 7} className="px-4 py-14 text-center text-nc-muted">
                     Nenhuma tarefa encontrada com estes filtros.
                   </td></tr>
                 )}

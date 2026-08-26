@@ -6,7 +6,7 @@ import * as db from './db';
 import { nowStamp } from './format';
 import { sanitizeHtml } from './sanitize';
 import {
-  ALLOWED_UPLOADS, MAX_UPLOAD,
+  ALLOWED_UPLOADS, MAX_UPLOAD, ROLES, canEvaluate,
   type Evidence, type HistoryEntry, type Role, type Status, type Task, type User,
 } from './types';
 
@@ -32,6 +32,8 @@ interface StoreValue {
   updateTask: (id: number, patch: Partial<Task>) => Promise<void>;
   setStatus: (id: number, status: Status, note: string) => Promise<void>;
   deleteTask: (id: number) => Promise<void>;
+  evaluateTask: (id: number, nota: number | null, parecer: string) => Promise<void>;
+  canWrite: (task: Task) => boolean;
   addEvidence: (taskId: number, input: NewEvidenceInput) => Promise<void>;
   deleteEvidence: (id: number) => Promise<void>;
   saveUser: (input: SaveUserInput) => Promise<{ ok: boolean; tempPassword?: string }>;
@@ -220,9 +222,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return task;
   }, [current, notify, refresh, logHistory, storeFile]);
 
+  /** Editar, mudar estado ou anexar: só o dono da tarefa ou o administrador. */
+  const canWrite = useCallback(
+    (task: Task) => !!current && (current.role === 'admin' || task.userId === current.id),
+    [current],
+  );
+
+  const evaluateTask = useCallback(async (id: number, nota: number | null, parecer: string) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || !current) return;
+    if (!canEvaluate(current.role)) {
+      notify('error', 'Só o administrador, o chefe de departamento ou o tester podem avaliar.');
+      return;
+    }
+    const limitada = nota === null ? null : Math.max(0, Math.min(20, Math.round(nota)));
+    await db.put('tasks', { ...task, nota: limitada, updatedAt: nowStamp() });
+    await logHistory({
+      taskId: id, userId: current.id, action: 'avaliada',
+      note: `Avaliação (${ROLES[current.role]}): nota ${limitada ?? '—'}${parecer ? ` — ${parecer}` : ''}`,
+      createdAt: nowStamp(),
+    });
+    await refresh();
+    notify('ok', `Tarefa #${id} avaliada.`);
+  }, [tasks, current, notify, refresh, logHistory]);
+
   const updateTask = useCallback(async (id: number, patch: Partial<Task>) => {
     const task = tasks.find((t) => t.id === id);
     if (!task || !current) return;
+    if (!canWrite(task)) {
+      notify('error', 'Esta tarefa pertence a outro colaborador. Pode avaliá-la, mas não editá-la.');
+      return;
+    }
     const startDate = patch.startDate ?? task.startDate;
     const dueDate = patch.dueDate ?? task.dueDate;
     if (startDate && dueDate && startDate > dueDate) {
@@ -233,7 +263,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const next: Task = {
       ...task, ...patch,
       description: patch.description !== undefined ? sanitizeHtml(patch.description) : task.description,
-      nota: current.role === 'admin' ? (patch.nota ?? task.nota) : task.nota,
+      nota: task.nota,                       // a nota só muda em evaluateTask
       updatedAt: nowStamp(),
     };
     await db.put('tasks', next);
@@ -243,11 +273,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     await refresh();
     notify('ok', `Tarefa #${id} actualizada.`);
-  }, [tasks, current, notify, refresh, logHistory]);
+  }, [tasks, current, notify, refresh, logHistory, canWrite]);
 
   const setStatus = useCallback(async (id: number, status: Status, note: string) => {
     const task = tasks.find((t) => t.id === id);
     if (!task || !current || task.status === status) return;
+    if (!canWrite(task)) {
+      notify('error', 'Só o dono da tarefa (ou o administrador) muda o estado.');
+      return;
+    }
     await db.put('tasks', { ...task, status, updatedAt: nowStamp() });
     await logHistory({
       taskId: id, userId: current.id, action: 'estado',
@@ -255,7 +289,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     await refresh();
     notify('ok', `Estado da tarefa #${id} actualizado.`);
-  }, [tasks, current, notify, refresh, logHistory]);
+  }, [tasks, current, notify, refresh, logHistory, canWrite]);
 
   const deleteTask = useCallback(async (id: number) => {
     for (const item of evidence.filter((e) => e.taskId === id)) await db.remove('evidence', item.id);
@@ -266,6 +300,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [evidence, history, refresh, notify]);
 
   const addEvidence = useCallback(async (taskId: number, input: NewEvidenceInput) => {
+    const alvo = tasks.find((t) => t.id === taskId);
+    if (alvo && !canWrite(alvo)) {
+      notify('error', 'Só o dono da tarefa (ou o administrador) anexa evidências.');
+      return;
+    }
     if (input.kind === 'ficheiro') {
       if (!input.file) { notify('error', 'Seleccione um ficheiro.'); return; }
       if (!(await storeFile(taskId, input.file))) return;
@@ -290,7 +329,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (task) await db.put('tasks', { ...task, updatedAt: nowStamp() });
     await refresh();
     notify('ok', `Evidência anexada à tarefa #${taskId}.`);
-  }, [current, tasks, notify, refresh, logHistory, storeFile]);
+  }, [current, tasks, notify, refresh, logHistory, storeFile, canWrite]);
 
   const deleteEvidence = useCallback(async (id: number) => {
     const item = evidence.find((e) => e.id === id);
@@ -407,7 +446,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: StoreValue = {
     ready, users, tasks, history, evidence, current, flashes, notify, dismiss,
     login, logout, setFirstPassword, changePassword,
-    createTask, updateTask, setStatus, deleteTask,
+    createTask, updateTask, setStatus, deleteTask, evaluateTask, canWrite,
     addEvidence, deleteEvidence, saveUser, inviteUser, importTasks, restore, snapshot,
   };
 

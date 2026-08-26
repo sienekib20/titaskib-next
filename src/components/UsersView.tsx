@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Icon } from './Icons';
 import { useStore } from '@/lib/store';
 import { initials } from '@/lib/format';
-import type { Role, User } from '@/lib/types';
+import { ROLES, type Role, type User } from '@/lib/types';
 
 const VAZIO = { id: 0, name: '', username: '', email: '', role: 'colaborador' as Role, active: true, password: '', invite: true };
 
@@ -58,7 +58,7 @@ export function UsersView() {
                       <div className="min-w-0">
                         <p className="truncate font-medium">{u.name}</p>
                         <p className="text-xs text-nc-muted">
-                          {u.role === 'admin' ? 'Administrador' : 'Colaborador'}{u.mustChange ? ' · senha por definir' : ''}
+                          {ROLES[u.role]}{u.mustChange ? ' · senha por definir' : ''}
                         </p>
                       </div>
                     </div>
@@ -115,9 +115,12 @@ export function UsersView() {
           <span className="mb-1.5 block text-xs font-medium text-nc-muted">Perfil</span>
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
             className="nc-input w-full px-3 py-2 text-sm">
-            <option value="colaborador">Colaborador</option>
-            <option value="admin">Administrador</option>
+            {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
+          <span className="mt-1 block text-xs text-nc-muted">
+            Chefe de Departamento e Tester vêem as tarefas da equipa e avaliam;
+            só o Administrador exporta relatórios.
+          </span>
         </label>
 
         <label className="flex items-center gap-2 text-sm">
