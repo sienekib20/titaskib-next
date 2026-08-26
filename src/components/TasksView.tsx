@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icons';
 import { StatusPill } from './ui';
 import { Check } from './Form';
@@ -11,20 +11,38 @@ import { useStore } from '@/lib/store';
 import { isLate, monthLabel, monthOptions, today } from '@/lib/format';
 import { buildXlsx, downloadBlob } from '@/lib/xlsx';
 import { toCsv } from '@/lib/csv';
+import { readParam, writeParams } from '@/lib/url';
 import { EMPTY_FILTERS, STATUSES, canExport, canSeeAll, type Filters, type Status, type Task } from '@/lib/types';
 
 const PER_PAGE_OPTS = [15, 25, 50, 100];
 
 export function TasksView() {
   const { current, users, tasks, evidence } = useStore();
-  const [view, setView] = useState<'quadro' | 'tabela'>('tabela');
+  const [view, setViewState] = useState<'quadro' | 'tabela'>('tabela');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
-  const [openTask, setOpenTask] = useState<number | null>(null);
+  const [openTask, setOpenTaskState] = useState<number | null>(null);
   const [novaAberta, setNovaAberta] = useState(false);
   const [novaStatus, setNovaStatus] = useState<Status>('pendente');
   const [importar, setImportar] = useState(false);
+
+  /* Visão e painel aberto ficam na URL: recarregar não perde o contexto. */
+  useEffect(() => {
+    if (readParam('view') === 'quadro') setViewState('quadro');
+    const t = Number(readParam('t') ?? 0);
+    if (t > 0) setOpenTaskState(t);
+  }, []);
+
+  const setView = (v: 'quadro' | 'tabela') => {
+    setViewState(v);
+    writeParams({ view: v === 'quadro' ? 'quadro' : null }, 'replace');
+  };
+
+  const setOpenTask = (id: number | null) => {
+    setOpenTaskState(id);
+    writeParams({ t: id ? String(id) : null }, 'replace');
+  };
 
   const admin = current?.role === 'admin';
   const verTudo = canSeeAll(current?.role);      // admin, chefe de departamento e tester

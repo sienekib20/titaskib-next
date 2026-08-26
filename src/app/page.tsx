@@ -9,20 +9,36 @@ import { ProfileView } from '@/components/ProfileView';
 import { TasksView } from '@/components/TasksView';
 import { UsersView } from '@/components/UsersView';
 import { useStore } from '@/lib/store';
+import { readParam, writeParams } from '@/lib/url';
 import { ROLES, canSeeAll } from '@/lib/types';
+
+const ROTAS: Route[] = ['tarefas', 'utilizadores', 'metricas', 'perfil'];
+const lerRota = (): Route => {
+  const v = readParam('v');
+  return v && (ROTAS as string[]).includes(v) ? (v as Route) : 'tarefas';
+};
 
 export default function Home() {
   const { ready, current } = useStore();
   const [route, setRoute] = useState<Route>('tarefas');
   const [convite, setConvite] = useState<{ convite: boolean; utilizador: string }>({ convite: false, utilizador: '' });
 
-  // Link do convite: /?convite=1&u=<utilizador>
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('convite')) {
-      setConvite({ convite: true, utilizador: params.get('u') ?? '' });
-    }
+    // Link do convite: /?convite=1&u=<utilizador>
+    if (readParam('convite')) setConvite({ convite: true, utilizador: readParam('u') ?? '' });
+
+    // Recupera o ecrã da URL e acompanha as setas do browser.
+    setRoute(lerRota());
+    const aoVoltar = () => setRoute(lerRota());
+    window.addEventListener('popstate', aoVoltar);
+    return () => window.removeEventListener('popstate', aoVoltar);
   }, []);
+
+  /* Muda de ecrã e deixa-o registado na URL. */
+  const irPara = (destino: Route) => {
+    setRoute(destino);
+    writeParams({ v: destino, t: null, convite: null, u: null });
+  };
 
   if (!ready) {
     return (
@@ -35,6 +51,11 @@ export default function Home() {
   if (!current) return <LoginScreen convite={convite.convite} utilizador={convite.utilizador} />;
   if (current.mustChange) return <FirstPassword />;
 
+  // Ecrãs de administração não existem para os outros perfis.
+  const permitida: Route = (route === 'utilizadores' || route === 'metricas') && current.role !== 'admin'
+    ? 'tarefas'
+    : route;
+
   const titulos: Record<Route, string> = {
     tarefas: current.role === 'admin'
       ? 'Todas as Tarefas'
@@ -45,12 +66,12 @@ export default function Home() {
   };
 
   return (
-    <AppShell route={route} setRoute={setRoute} title={titulos[route]}
-      subtitle={route === 'perfil' ? `${current.username} · ${ROLES[current.role]}` : undefined}>
-      {route === 'tarefas' && <TasksView />}
-      {route === 'utilizadores' && current.role === 'admin' && <UsersView />}
-      {route === 'metricas' && current.role === 'admin' && <MetricsView />}
-      {route === 'perfil' && <ProfileView />}
+    <AppShell route={permitida} setRoute={irPara} title={titulos[permitida]}
+      subtitle={permitida === 'perfil' ? `${current.username} · ${ROLES[current.role]}` : undefined}>
+      {permitida === 'tarefas' && <TasksView />}
+      {permitida === 'utilizadores' && current.role === 'admin' && <UsersView />}
+      {permitida === 'metricas' && current.role === 'admin' && <MetricsView />}
+      {permitida === 'perfil' && <ProfileView />}
     </AppShell>
   );
 }
