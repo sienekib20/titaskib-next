@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Titaskib Next
 
-## Getting Started
+Versão em **Next.js** do [Titaskib](https://github.com/sienekib20/titaskib) (PHP + SQLite),
+pensada para correr na **Vercel sem base de dados nenhuma**.
 
-First, run the development server:
+## Como guarda os dados
+
+Tudo — utilizadores, tarefas, histórico e os ficheiros de evidência — vive no
+**IndexedDB do browser** de quem usa a aplicação. Não há servidor de base de dados,
+não há Postgres, não há KV: a Vercel serve apenas ficheiros estáticos e uma função
+para enviar o convite por email.
+
+**O que isto implica, sem rodeios:**
+
+| | |
+|---|---|
+| ✅ | Deploy imediato, custo zero, funciona offline depois de carregar |
+| ✅ | Nenhum dado sai do computador do utilizador |
+| ⚠️ | Os dados são **por browser**: outro computador (ou outro perfil do Chrome) começa vazio |
+| ⚠️ | Limpar os dados do site apaga tudo — use **Perfil → Exportar cópia** |
+
+Para várias pessoas partilharem o mesmo quadro é preciso uma base de dados real.
+O ponto de troca está isolado em `src/lib/db.ts`: trocando essas funções por chamadas
+a uma API (Postgres, Turso, Supabase…) o resto da aplicação não muda.
+
+## Arranque
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Primeiro acesso: **admin / admin123** — é pedida logo uma palavra-passe nova.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploy na Vercel
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+vercel --prod
+```
 
-## Learn More
+Variáveis de ambiente (opcionais, só para os convites por email):
 
-To learn more about Next.js, take a look at the following resources:
+| Variável | Descrição |
+|---|---|
+| `RESEND_API_KEY` | Chave da [Resend](https://resend.com/api-keys). Sem ela a app mostra a palavra-passe temporária no ecrã |
+| `MAIL_FROM` | Remetente; enquanto não verificar um domínio use `Titaskib <onboarding@resend.dev>` |
+| `APP_URL` | Opcional — fixa o endereço usado no link do convite |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Funcionalidades
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Autenticação local** com PBKDF2-SHA256 (Web Crypto), perfis admin/colaborador
+  e troca obrigatória de palavra-passe no primeiro acesso.
+- **Uma vista, duas visões**: Quadro Kanban e Tabela, com filtros (pesquisa, mês,
+  colaborador, estado, avaliação, intervalos de prazo e de registo, só atrasadas)
+  e paginação com linhas por página.
+- **Data de início + prazo** por tarefa, com validação de coerência.
+- **Descrição em mini-editor** (negrito, itálico, sublinhado, listas, ligações),
+  com HTML sanitizado por allowlist antes de ser guardado.
+- **Evidências** em link, texto ou ficheiro (imagens, PDF, documentos até 20 MB),
+  guardadas como Blob no IndexedDB, com miniatura e remoção.
+- **Histórico** de alterações de estado e edições por tarefa.
+- **Avaliação (nota 0–20)** atribuída pelo administrador, com filtro e métricas.
+- **Relatórios XLSX e CSV** gerados no browser (escritor OOXML+ZIP próprio, sem dependências).
+- **Importação CSV** e **cópia de segurança JSON** completa (inclui os ficheiros).
+- **Convites por email** via Resend, com link que abre a app já no ecrã de aceitação.
 
-## Deploy on Vercel
+## Estrutura
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/lib/      db (IndexedDB) · crypto · store (contexto React) · xlsx · zip · csv · sanitize
+src/components/  LoginScreen · FirstPassword · AppShell · TasksView · TaskPanel · …
+src/app/api/invite  única rota de servidor: encaminha o convite para a Resend
+```
