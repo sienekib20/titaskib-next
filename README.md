@@ -42,9 +42,13 @@ Variáveis de ambiente (opcionais, só para os convites por email):
 
 | Variável | Descrição |
 |---|---|
-| `RESEND_API_KEY` | Chave da [Resend](https://resend.com/api-keys). Sem ela a app mostra a palavra-passe temporária no ecrã |
-| `MAIL_FROM` | Remetente; enquanto não verificar um domínio use `Titaskib <onboarding@resend.dev>` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | **Via recomendada.** Envia por SMTP normal (Gmail, Brevo, Zoho, o servidor da empresa) e entrega a **qualquer** destinatário, sem precisar de domínio próprio. Porta 465 = TLS directo; 587 = STARTTLS |
+| `RESEND_API_KEY` | Alternativa. Sem domínio verificado, a Resend só entrega no email do titular da conta |
+| `MAIL_FROM` | Remetente (ex.: `Titaskib <tarefas@exemplo.ao>`) |
 | `APP_URL` | Opcional — fixa o endereço usado no link do convite |
+
+Sem nenhuma das vias configurada, a aplicação mostra um aviso com um botão que copia
+o link do convite e a palavra-passe temporária, para entregar à mão.
 
 ## Funcionalidades
 

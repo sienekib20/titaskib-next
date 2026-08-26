@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Icon } from './Icons';
 import { FilePick } from './ui';
+import { useConfirm } from './Confirm';
 import { useStore } from '@/lib/store';
 import { initials } from '@/lib/format';
 import { downloadBlob } from '@/lib/xlsx';
@@ -13,6 +14,7 @@ import { downloadBlob } from '@/lib/xlsx';
  */
 export function ProfileView() {
   const { current, changePassword, snapshot, restore, notify } = useStore();
+  const confirmar = useConfirm();
   const [actual, setActual] = useState('');
   const [novo, setNovo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,12 @@ export function ProfileView() {
   const importarCopia = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
-    if (!confirm('Restaurar substitui todos os dados deste browser. Continuar?')) return;
+    const ok = await confirmar({
+      titulo: 'Restaurar cópia de segurança?',
+      mensagem: 'Todos os utilizadores, tarefas e ficheiros guardados neste browser são substituídos pelos da cópia.',
+      confirmar: 'Restaurar', perigo: true,
+    });
+    if (!ok) return;
     try {
       const parsed = JSON.parse(await file.text());
       parsed.evidence = await Promise.all((parsed.evidence ?? []).map(async (e: Record<string, unknown>) => ({

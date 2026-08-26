@@ -2,16 +2,31 @@
 
 import { useState } from 'react';
 import { Icon } from './Icons';
+import { Check, Switch } from './Form';
+import { useConfirm } from './Confirm';
 import { useStore } from '@/lib/store';
+import { randomPassword } from '@/lib/crypto';
 import { initials } from '@/lib/format';
 import { ROLES, type Role, type User } from '@/lib/types';
 
 const VAZIO = { id: 0, name: '', username: '', email: '', role: 'colaborador' as Role, active: true, password: '', invite: true };
 
 export function UsersView() {
-  const { users, tasks, saveUser, inviteUser } = useStore();
+  const { users, tasks, saveUser, inviteUser, notify } = useStore();
+  const confirmar = useConfirm();
   const [form, setForm] = useState(VAZIO);
   const [busy, setBusy] = useState(false);
+  const [verSenha, setVerSenha] = useState(false);
+
+  const gerarSenha = () => {
+    const nova = randomPassword(12);
+    setForm((f) => ({ ...f, password: nova }));
+    setVerSenha(true);
+    navigator.clipboard?.writeText(nova).then(
+      () => notify('ok', 'Palavra-passe gerada e copiada.'),
+      () => notify('ok', `Palavra-passe gerada: ${nova}`),
+    );
+  };
 
   const editar = (u: User) => setForm({
     id: u.id, name: u.name, username: u.username, email: u.email,
@@ -27,7 +42,7 @@ export function UsersView() {
       password: form.password || undefined, invite: form.invite,
     });
     setBusy(false);
-    if (res.ok) setForm(VAZIO);
+    if (res.ok) { setForm(VAZIO); setVerSenha(false); }
   };
 
   return (
@@ -73,7 +88,15 @@ export function UsersView() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button onClick={() => { if (confirm('Gerar nova palavra-passe temporária e enviar convite?')) inviteUser(u.id); }}
+                    <button onClick={async () => {
+                      const ok = await confirmar({
+                        titulo: u.invitedAt ? 'Reenviar convite' : 'Enviar convite',
+                        mensagem: `Vai ser gerada uma nova palavra-passe temporária para ${u.name}`
+                          + `${u.email ? ` e enviada para ${u.email}` : ''}. A anterior deixa de funcionar.`,
+                        confirmar: u.invitedAt ? 'Reenviar' : 'Convidar',
+                      });
+                      if (ok) inviteUser(u.id);
+                    }}
                       title={u.invitedAt ? `Último convite: ${u.invitedAt}` : 'Ainda sem convite enviado'}
                       className="inline-flex items-center gap-1.5 rounded-pill bg-nc-bg px-3 py-1.5 text-xs font-medium hover:bg-nc-border">
                       <Icon name="mail" className="h-4 w-4 text-nc-muted" />{u.invitedAt ? 'Reenviar' : 'Convidar'}
@@ -105,12 +128,27 @@ export function UsersView() {
           <input type="email" value={form.email} placeholder="nome@dominio.ao"
             onChange={(e) => setForm({ ...form, email: e.target.value })} className="nc-input w-full px-3 py-2 text-sm" />
         </label>
-        <label className="block">
+        <div>
           <span className="mb-1.5 block text-xs font-medium text-nc-muted">Palavra-passe temporária</span>
-          <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="nc-input w-full px-3 py-2 text-sm" />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <input type={verSenha ? 'text' : 'password'} value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="deixe vazio para gerar"
+                className="nc-input w-full px-3 py-2 pr-10 text-sm" />
+              <button type="button" onClick={() => setVerSenha((v) => !v)}
+                aria-label="Mostrar ou ocultar" tabIndex={-1}
+                className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-nc-muted transition hover:bg-nc-bg">
+                <Icon name={verSenha ? 'eyeOff' : 'eye'} className="h-4 w-4" />
+              </button>
+            </div>
+            <button type="button" onClick={gerarSenha} title="Gerar e copiar"
+              className="flex items-center gap-1.5 rounded-nc bg-nc-bg px-3 text-sm font-medium transition hover:bg-nc-border">
+              <Icon name="refresh" className="h-4 w-4 text-nc-muted" /> Gerar
+            </button>
+          </div>
           <span className="mt-1 block text-xs text-nc-muted">Vazio gera uma automaticamente. É sempre trocada no 1.º acesso.</span>
-        </label>
+        </div>
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-nc-muted">Perfil</span>
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
@@ -123,22 +161,22 @@ export function UsersView() {
           </span>
         </label>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })}
-            className="h-4 w-4 rounded border-nc-line text-nc-primary" /> Activo
-        </label>
-        {!form.id && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.invite} onChange={(e) => setForm({ ...form, invite: e.target.checked })}
-              className="h-4 w-4 rounded border-nc-line text-nc-primary" /> Enviar convite por email
-          </label>
-        )}
+        <div className="space-y-3 rounded-nc bg-nc-bg/60 p-3">
+          <Switch checked={form.active} onChange={(v) => setForm({ ...form, active: v })}
+            label="Conta activa" hint={form.active ? 'Pode entrar na plataforma' : 'Acesso suspenso'} />
+          {!form.id && (
+            <Check checked={form.invite} onChange={(v) => setForm({ ...form, invite: v })}
+              label="Enviar convite por email"
+              hint="Precisa de email preenchido e de envio configurado no servidor." />
+          )}
+        </div>
 
         <div className="flex gap-2 pt-1">
           <button disabled={busy} className="flex-1 rounded-pill bg-nc-primary px-4 py-2 text-sm font-semibold text-white hover:bg-nc-dark disabled:opacity-60">
             Guardar
           </button>
-          <button type="button" onClick={() => setForm(VAZIO)} className="rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium hover:bg-nc-border">
+          <button type="button" onClick={() => { setForm(VAZIO); setVerSenha(false); }}
+            className="rounded-pill bg-nc-bg px-4 py-2 text-sm font-medium hover:bg-nc-border">
             Limpar
           </button>
         </div>

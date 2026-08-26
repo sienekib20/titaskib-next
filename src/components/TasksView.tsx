@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Icon } from './Icons';
 import { StatusPill } from './ui';
+import { Check } from './Form';
 import { NewTaskPanel } from './NewTaskPanel';
 import { TaskPanel } from './TaskPanel';
 import { ImportDialog } from './ImportDialog';
@@ -122,11 +123,7 @@ export function TasksView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={filters.late} onChange={(e) => set('late', e.target.checked)}
-              className="h-4 w-4 rounded border-nc-line text-nc-primary" />
-            Só atrasadas
-          </label>
+          <Check checked={filters.late} onChange={(v) => set('late', v)} label="Só atrasadas" />
           <div className="flex items-center gap-2">
             <span className="text-nc-muted">Prazo:</span>
             <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} className="nc-input px-2 py-1.5 text-sm" />

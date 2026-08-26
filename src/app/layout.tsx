@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Mona_Sans, Noto_Sans_Mono } from 'next/font/google';
+import { ConfirmProvider } from '@/components/Confirm';
 import { StoreProvider } from '@/lib/store';
 import './globals.css';
 
@@ -17,7 +18,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt" className={`${mona.variable} ${notoMono.variable}`}>
       <body>
-        <StoreProvider>{children}</StoreProvider>
+        <ConfirmProvider>
+          <StoreProvider>{children}</StoreProvider>
+        </ConfirmProvider>
       </body>
     </html>
   );

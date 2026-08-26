@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store';
 
 /** Ecrã bloqueante: sem palavra-passe nova não se entra na aplicação. */
 export function FirstPassword() {
-  const { current, setFirstPassword, logout, flashes, dismiss } = useStore();
+  const { current, setFirstPassword, logout } = useStore();
   const [novo, setNovo] = useState('');
   const [repetir, setRepetir] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,14 +39,6 @@ export function FirstPassword() {
               Primeiro acesso de {current?.name} — a palavra-passe temporária tem de ser substituída.
             </p>
           </div>
-
-          {flashes.map((f) => (
-            <div key={f.id} onClick={() => dismiss(f.id)}
-              className={`mb-4 cursor-pointer rounded-xl px-4 py-3 text-sm ${
-                f.type === 'ok' ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}>
-              {f.message}
-            </div>
-          ))}
 
           <form onSubmit={submit} className="space-y-4 rounded-[24px] bg-white p-7 shadow-[0_30px_80px_-25px_rgba(31,45,96,.45)]">
             <label className="block">

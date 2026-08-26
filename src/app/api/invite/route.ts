@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
+import nodemailer from 'nodemailer';
+
+export const runtime = 'nodejs';   // nodemailer precisa de TCP
 
 /**
- * Envio do convite pela API da Resend. É a única parte que corre no servidor
- * — não guarda nada, só encaminha o email. Sem RESEND_API_KEY responde a
- * explicar o que falta, e a aplicação mostra a palavra-passe no ecrã.
+ * Envio do convite. Duas vias, por esta ordem:
+ *
+ *  1. SMTP (SMTP_HOST/PORT/USER/PASS) — funciona com Gmail, Brevo, Zoho…
+ *     e entrega a qualquer destinatário sem precisar de domínio próprio.
+ *  2. Resend (RESEND_API_KEY) — em modo de teste só entrega no email da
+ *     conta Resend enquanto não houver um domínio verificado.
+ *
+ * Nada é guardado no servidor: a rota só encaminha a mensagem.
  */
 export async function POST(request: Request) {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) {
-    return NextResponse.json(
-      { ok: false, message: 'RESEND_API_KEY não configurada no projecto Vercel.' },
-      { status: 200 },
-    );
-  }
-
   let payload: { email?: string; name?: string; username?: string; password?: string; origin?: string };
   try {
     payload = await request.json();
@@ -28,52 +28,107 @@ export async function POST(request: Request) {
 
   const base = (process.env.APP_URL || origin || '').replace(/\/$/, '');
   const link = `${base}/?convite=1&u=${encodeURIComponent(username)}`;
+  const html = inviteHtml({ name, username, password, link });
+  const subject = 'Convite para o Titaskib';
 
-  const html = `
+  if (process.env.SMTP_HOST) {
+    return sendBySmtp({ email, subject, html, link });
+  }
+  if (process.env.RESEND_API_KEY) {
+    return sendByResend({ email, subject, html, link });
+  }
+
+  return NextResponse.json({
+    ok: false,
+    link,
+    message: 'Envio de email não configurado. Defina SMTP_HOST/SMTP_USER/SMTP_PASS (recomendado) '
+      + 'ou RESEND_API_KEY nas variáveis de ambiente.',
+  });
+}
+
+async function sendBySmtp({ email, subject, html, link }: { email: string; subject: string; html: string; link: string }) {
+  const port = Number(process.env.SMTP_PORT ?? 587);
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: port === 465,                       // 465 = TLS directo; 587 = STARTTLS
+    auth: process.env.SMTP_USER
+      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' }
+      : undefined,
+  });
+
+  try {
+    const info = await transporter.sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER || 'titaskib@localhost',
+      to: email,
+      subject,
+      html,
+    });
+    return NextResponse.json({ ok: true, id: info.messageId, link, via: 'smtp' });
+  } catch (erro) {
+    const detalhe = erro instanceof Error ? erro.message : 'erro desconhecido';
+    return NextResponse.json({ ok: false, link, message: `SMTP: ${detalhe}` });
+  }
+}
+
+async function sendByResend({ email, subject, html, link }: { email: string; subject: string; html: string; link: string }) {
+  try {
+    // Destinatário como endereço simples: em modo de teste a Resend recusa "Nome <email>".
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: process.env.MAIL_FROM || 'Titaskib <onboarding@resend.dev>',
+        to: [email],
+        subject,
+        html,
+      }),
+    });
+
+    const body = (await res.json()) as { id?: string; message?: string };
+    if (res.ok) return NextResponse.json({ ok: true, id: body.id, link, via: 'resend' });
+
+    // Traduz a limitação mais comum (conta sem domínio verificado).
+    const bruto = body.message ?? `HTTP ${res.status}`;
+    const sandbox = /only send testing emails/i.test(bruto);
+    return NextResponse.json({
+      ok: false,
+      link,
+      sandbox,
+      message: sandbox
+        ? 'A conta Resend ainda não tem domínio verificado, por isso só entrega no email do titular. '
+          + 'Verifique um domínio em resend.com/domains — ou configure SMTP_HOST/SMTP_USER/SMTP_PASS '
+          + 'para enviar já a partir de uma conta de email normal.'
+        : bruto,
+    });
+  } catch {
+    return NextResponse.json({ ok: false, link, message: 'Falha de rede ao contactar a Resend.' });
+  }
+}
+
+function inviteHtml({ name, username, password, link }: { name: string; username: string; password: string; link: string }) {
+  const e = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  return `
 <div style="font-family:'Mona Sans',Arial,sans-serif;background:#f5f5f5;padding:32px">
   <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:32px">
     <div style="width:44px;height:44px;border-radius:50%;background:#0082c9;color:#fff;font-size:20px;
                 font-weight:700;line-height:44px;text-align:center">T</div>
-    <h1 style="font-size:20px;color:#222;margin:20px 0 8px">Bem-vindo ao Titaskib, ${escapeHtml(name)}</h1>
+    <h1 style="font-size:20px;color:#222;margin:20px 0 8px">Bem-vindo ao Titaskib, ${e(name)}</h1>
     <p style="color:#555;font-size:14px;line-height:22px;margin:0 0 20px">
       Foi criada uma conta para si no gestor de tarefas da equipa. Use as credenciais abaixo —
       ser-lhe-á pedida uma nova palavra-passe no primeiro acesso.
     </p>
     <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px">
       <tr><td style="padding:8px 0;color:#6b6b6b">Utilizador</td>
-          <td style="padding:8px 0;color:#222;font-weight:600;text-align:right">${escapeHtml(username)}</td></tr>
+          <td style="padding:8px 0;color:#222;font-weight:600;text-align:right">${e(username)}</td></tr>
       <tr><td style="padding:8px 0;color:#6b6b6b">Palavra-passe temporária</td>
-          <td style="padding:8px 0;color:#222;font-weight:600;text-align:right;font-family:monospace">${escapeHtml(password)}</td></tr>
+          <td style="padding:8px 0;color:#222;font-weight:600;text-align:right;font-family:monospace">${e(password)}</td></tr>
     </table>
-    <a href="${link}" style="display:inline-block;background:#0082c9;color:#fff;text-decoration:none;
+    <a href="${e(link)}" style="display:inline-block;background:#0082c9;color:#fff;text-decoration:none;
        padding:12px 24px;border-radius:24px;font-size:14px;font-weight:600">Aceitar convite e entrar</a>
     <p style="color:#6b6b6b;font-size:12px;margin-top:12px;word-break:break-all">
-      Se o botão não funcionar, abra: <a href="${link}" style="color:#0082c9">${link}</a>
+      Se o botão não funcionar, abra: <a href="${e(link)}" style="color:#0082c9">${e(link)}</a>
     </p>
   </div>
 </div>`;
-
-  try {
-    // Destinatário como endereço simples: em modo de teste a Resend recusa "Nome <email>".
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: process.env.MAIL_FROM || 'Titaskib <onboarding@resend.dev>',
-        to: [email],
-        subject: 'Convite para o Titaskib',
-        html,
-      }),
-    });
-
-    const body = (await res.json()) as { id?: string; message?: string };
-    if (!res.ok) return NextResponse.json({ ok: false, message: body.message ?? `HTTP ${res.status}` });
-    return NextResponse.json({ ok: true, id: body.id });
-  } catch {
-    return NextResponse.json({ ok: false, message: 'Falha de rede ao contactar a Resend.' });
-  }
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Toaster, toast } from 'sonner';
 import { hashPassword, randomPassword, verifyPassword } from './crypto';
 import * as db from './db';
 import { nowStamp } from './format';
@@ -22,7 +23,7 @@ interface StoreValue {
   evidence: Evidence[];
   current: User | null;
   flashes: Flash[];
-  notify: (type: Flash['type'], message: string) => void;
+  notify: (type: Flash['type'], message: string, copiar?: string) => void;
   dismiss: (id: number) => void;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
@@ -75,10 +76,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [currentId, setCurrentId] = useState<number | null>(null);
   const [flashes, setFlashes] = useState<Flash[]>([]);
 
-  const notify = useCallback((type: Flash['type'], message: string) => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setFlashes((list) => [...list, { id, type, message }]);
-    if (type === 'ok') setTimeout(() => setFlashes((l) => l.filter((f) => f.id !== id)), 6000);
+  /* Mensagens ao utilizador via sonner (toasts), com cópia rápida quando útil. */
+  const notify = useCallback((type: Flash['type'], message: string, copiar?: string) => {
+    const opcoes = copiar
+      ? {
+          duration: 20000,
+          action: {
+            label: 'Copiar',
+            onClick: () => { navigator.clipboard?.writeText(copiar); toast.success('Copiado.'); },
+          },
+        }
+      : { duration: type === 'ok' ? 4000 : 9000 };
+    if (type === 'ok') toast.success(message, opcoes);
+    else toast.error(message, opcoes);
   }, []);
 
   const dismiss = useCallback((id: number) => setFlashes((l) => l.filter((f) => f.id !== id)), []);
@@ -450,11 +460,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     addEvidence, deleteEvidence, saveUser, inviteUser, importTasks, restore, snapshot,
   };
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return (
+    <StoreContext.Provider value={value}>
+      {children}
+      <Toaster position="top-center" richColors closeButton
+        toastOptions={{ style: { fontFamily: 'var(--font-mona), system-ui, sans-serif' } }} />
+    </StoreContext.Provider>
+  );
 }
 
 /** Envia o convite pela rota serverless (Resend). Sem chave, explica o que falta. */
-async function sendInvite(user: User, password: string, notify: (t: Flash['type'], m: string) => void) {
+async function sendInvite(
+  user: User,
+  password: string,
+  notify: (t: Flash['type'], m: string, copiar?: string) => void,
+) {
+  const manual = (motivo: string, link?: string) => {
+    const url = link ?? `${window.location.origin}/?convite=1&u=${encodeURIComponent(user.username)}`;
+    // Sem email, entrega-se o convite à mão: um clique copia tudo o que o colega precisa.
+    notify(
+      'error',
+      `${motivo} Entregue o convite manualmente — o botão copia o link e a palavra-passe.`,
+      `${url}\nUtilizador: ${user.username}\nPalavra-passe temporária: ${password}`,
+    );
+  };
+
   try {
     const res = await fetch('/api/invite', {
       method: 'POST',
@@ -464,10 +494,10 @@ async function sendInvite(user: User, password: string, notify: (t: Flash['type'
         password, origin: window.location.origin,
       }),
     });
-    const body = (await res.json()) as { ok?: boolean; message?: string };
-    if (res.ok && body.ok) notify('ok', `Convite enviado para ${user.email}.`);
-    else notify('error', `${body.message ?? 'Falha no envio.'} Palavra-passe temporária: ${password}`);
+    const body = (await res.json()) as { ok?: boolean; message?: string; link?: string; via?: string };
+    if (res.ok && body.ok) notify('ok', `Convite enviado para ${user.email} (${body.via ?? 'email'}).`);
+    else manual(body.message ?? 'Não foi possível enviar o email.', body.link);
   } catch {
-    notify('error', `Não foi possível contactar o serviço de email. Palavra-passe temporária: ${password}`);
+    manual('Não foi possível contactar o serviço de email.');
   }
 }

@@ -12,11 +12,14 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
   route: Route; setRoute: (r: Route) => void;
   title: string; subtitle?: string; actions?: ReactNode; children: ReactNode;
 }) {
-  const { current, users, tasks, logout, flashes, dismiss } = useStore();
-  const [navOpen, setNavOpen] = useState(false);
+  const { current, users, tasks, logout } = useStore();
+  const [navOpen, setNavOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => { document.body.classList.remove('plain'); }, []);
+  useEffect(() => {
+    document.body.classList.remove('plain');
+    setNavOpen(window.innerWidth >= 1024);   // fechada por omissão no telemóvel
+  }, []);
 
   if (!current) return null;
   const admin = current.role === 'admin';
@@ -86,7 +89,10 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
       </header>
 
       <div className="mx-1 mb-1 flex overflow-hidden rounded-box bg-white" style={{ height: 'calc(100vh - 3.25rem)' }}>
-        <aside className={`${navOpen ? 'flex' : 'hidden'} w-[280px] shrink-0 flex-col overflow-y-auto border-r border-nc-border p-2 lg:flex`}>
+        <aside aria-hidden={!navOpen}
+          className={`shrink-0 overflow-hidden border-nc-border transition-[width,opacity,border] duration-300 ease-out ${
+            navOpen ? 'w-[280px] border-r opacity-100' : 'w-0 border-r-0 opacity-0'}`}>
+          <div className="flex h-full w-[280px] flex-col overflow-y-auto p-2">
           <p className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-nc-muted">Pessoal</p>
           {items.map((item) => {
             const active = route === item.key;
@@ -103,14 +109,15 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
           <div className="mt-auto flex items-center gap-1.5 px-4 py-3 text-[11px] text-nc-muted">
             <Icon name="database" className="h-3.5 w-3.5" /> Dados guardados neste browser
           </div>
+          </div>
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="sticky top-0 z-20 border-b border-nc-border bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <button onClick={() => setNavOpen((v) => !v)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-nc-muted hover:bg-nc-bg lg:hidden">
+                <button onClick={() => setNavOpen((v) => !v)} aria-label="Mostrar ou esconder o menu"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-nc-muted transition hover:bg-nc-bg">
                   <Icon name="menu" />
                 </button>
                 <h1 className="truncate text-xl font-semibold leading-tight">
@@ -122,17 +129,7 @@ export function AppShell({ route, setRoute, title, subtitle, actions, children }
             </div>
           </div>
 
-          <div className="flex-1 px-4 py-5 sm:px-6">
-            {flashes.map((f) => (
-              <div key={f.id} onClick={() => dismiss(f.id)}
-                className={`mb-3 flex cursor-pointer items-start gap-2 rounded-nc px-4 py-3 text-sm ${
-                  f.type === 'ok' ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}>
-                <Icon name={f.type === 'ok' ? 'check' : 'close'} className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{f.message}</span>
-              </div>
-            ))}
-            {children}
-          </div>
+          <div className="flex-1 px-4 py-5 sm:px-6">{children}</div>
         </main>
       </div>
     </>

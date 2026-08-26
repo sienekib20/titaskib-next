@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store';
 
 /** Ecrã de entrada: painel ilustrado + formulário (mesmo desenho da versão PHP). */
 export function LoginScreen({ convite, utilizador }: { convite?: boolean; utilizador?: string }) {
-  const { login, flashes, dismiss } = useStore();
+  const { login } = useStore();
   const [username, setUsername] = useState(utilizador ?? '');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -89,14 +89,6 @@ export function LoginScreen({ convite, utilizador }: { convite?: boolean; utiliz
                 ? 'Use a palavra-passe temporária que recebeu por email.'
                 : 'Bem-vindo de volta. Introduza as suas credenciais.'}
             </p>
-
-            {flashes.map((f) => (
-              <div key={f.id} onClick={() => dismiss(f.id)}
-                className={`mt-5 cursor-pointer rounded-xl px-4 py-3 text-sm ${
-                  f.type === 'ok' ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}>
-                {f.message}
-              </div>
-            ))}
 
             {convite && (
               <div className="mt-5 flex items-start gap-2.5 rounded-xl bg-nc-light px-4 py-3 text-sm text-nc-dark">

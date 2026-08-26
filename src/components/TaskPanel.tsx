@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icons';
 import { DateField, FilePick, RichEditor, SidePanel } from './ui';
+import { useConfirm } from './Confirm';
 import { useStore } from '@/lib/store';
 import { humanSize, isLate } from '@/lib/format';
 import { ALLOWED_UPLOADS, ROLES, STATUSES, canEvaluate, type Evidence, type Status } from '@/lib/types';
@@ -17,6 +18,7 @@ const PILL: Record<Status, string> = {
 
 export function TaskPanel({ taskId, onClose }: { taskId: number | null; onClose: () => void }) {
   const store = useStore();
+  const confirmar = useConfirm();
   const task = store.tasks.find((t) => t.id === taskId) ?? null;
   const admin = store.current?.role === 'admin';
 
@@ -188,7 +190,16 @@ export function TaskPanel({ taskId, onClose }: { taskId: number | null; onClose:
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-nc-muted">Evidências</h3>
           <ul className="nc-stagger mb-3 space-y-2">
             {evidencias.map((e) => <ItemEvidencia key={e.id} evidencia={e} podeRemover={podeEditar}
-              onRemove={() => store.deleteEvidence(e.id)}
+              onRemove={async () => {
+                const ok = await confirmar({
+                  titulo: 'Remover evidência?',
+                  mensagem: e.kind === 'ficheiro'
+                    ? `O ficheiro "${e.fileName}" é apagado definitivamente.`
+                    : 'A evidência é removida da tarefa.',
+                  confirmar: 'Remover', perigo: true,
+                });
+                if (ok) store.deleteEvidence(e.id);
+              }}
               autor={store.users.find((u) => u.id === e.userId)?.name ?? '—'} />)}
             {!evidencias.length && (
               <li className="rounded-nc border border-dashed border-nc-line px-3 py-6 text-center text-sm text-nc-muted">
@@ -243,8 +254,13 @@ export function TaskPanel({ taskId, onClose }: { taskId: number | null; onClose:
 
           {admin && (
             <button className="pt-3 text-xs font-medium text-rose-600 hover:underline"
-              onClick={() => {
-                if (confirm(`Eliminar a tarefa #${task.id} e as suas evidências?`)) { store.deleteTask(task.id); onClose(); }
+              onClick={async () => {
+                const ok = await confirmar({
+                  titulo: `Eliminar a tarefa #${task.id}?`,
+                  mensagem: 'A tarefa, o histórico e as evidências anexadas são apagados definitivamente.',
+                  confirmar: 'Eliminar', perigo: true,
+                });
+                if (ok) { store.deleteTask(task.id); onClose(); }
               }}>
               Eliminar tarefa
             </button>
@@ -301,7 +317,7 @@ function ItemEvidencia({ evidencia, autor, podeRemover, onRemove }: {
       </div>
 
       {podeRemover && (
-        <button title="Remover" onClick={() => { if (confirm('Remover esta evidência?')) onRemove(); }}
+        <button title="Remover" onClick={onRemove}
           className="flex h-8 w-8 items-center justify-center rounded-full text-nc-muted hover:bg-rose-50 hover:text-rose-600">
           <Icon name="trash" className="h-4 w-4" />
         </button>
