@@ -4,12 +4,12 @@ import nodemailer from 'nodemailer';
 export const runtime = 'nodejs';   // nodemailer precisa de TCP
 
 /**
- * Envio do convite. Duas vias, por esta ordem:
+ * Envio do convite pela primeira via configurada:
  *
- *  1. SMTP (SMTP_HOST/PORT/USER/PASS) — funciona com Gmail, Brevo, Zoho…
- *     e entrega a qualquer destinatário sem precisar de domínio próprio.
- *  2. Resend (RESEND_API_KEY) — em modo de teste só entrega no email da
- *     conta Resend enquanto não houver um domínio verificado.
+ *  1. Brevo (BREVO_API_KEY) — basta ter o remetente verificado na conta e
+ *     entrega a qualquer destinatário, sem domínio próprio.
+ *  2. SMTP (SMTP_HOST/PORT/USER/PASS) — Gmail, Zoho, servidor da empresa…
+ *  3. Resend (RESEND_API_KEY) — sem domínio verificado só entrega ao titular.
  *
  * Nada é guardado no servidor: a rota só encaminha a mensagem.
  */
@@ -31,6 +31,9 @@ export async function POST(request: Request) {
   const html = inviteHtml({ name, username, password, link });
   const subject = 'Convite para o Titaskib';
 
+  if (process.env.BREVO_API_KEY) {
+    return sendByBrevo({ email, name, subject, html, link });
+  }
   if (process.env.SMTP_HOST) {
     return sendBySmtp({ email, subject, html, link });
   }
@@ -41,9 +44,43 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: false,
     link,
-    message: 'Envio de email não configurado. Defina SMTP_HOST/SMTP_USER/SMTP_PASS (recomendado) '
-      + 'ou RESEND_API_KEY nas variáveis de ambiente.',
+    message: 'Envio de email não configurado. Defina BREVO_API_KEY (mais simples) '
+      + 'ou SMTP_HOST/SMTP_USER/SMTP_PASS nas variáveis de ambiente.',
   });
+}
+
+/** Separa "Nome <email>" em nome e endereço. */
+function splitFrom(from: string): { name: string; email: string } {
+  const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1].replace(/^["']|["']$/g, ''), email: m[2] } : { name: '', email: from.trim() };
+}
+
+async function sendByBrevo(
+  { email, name, subject, html, link }: { email: string; name: string; subject: string; html: string; link: string },
+) {
+  const from = splitFrom(process.env.MAIL_FROM || 'Titaskib <no-reply@localhost>');
+  try {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY as string,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: from.name || 'Titaskib', email: from.email },
+        to: [name ? { email, name } : { email }],
+        subject,
+        htmlContent: html,
+      }),
+    });
+
+    const body = (await res.json()) as { messageId?: string; message?: string };
+    if (res.ok) return NextResponse.json({ ok: true, id: body.messageId, link, via: 'brevo' });
+    return NextResponse.json({ ok: false, link, message: `Brevo: ${body.message ?? `HTTP ${res.status}`}` });
+  } catch {
+    return NextResponse.json({ ok: false, link, message: 'Falha de rede ao contactar a Brevo.' });
+  }
 }
 
 async function sendBySmtp({ email, subject, html, link }: { email: string; subject: string; html: string; link: string }) {
